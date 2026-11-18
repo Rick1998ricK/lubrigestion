@@ -43,6 +43,7 @@ const menu: (Item | Grupo)[] = [
       { href: '/compras', label: 'Compras y pedidos', icon: Truck, roles: ADMIN },
       { href: '/proveedores', label: 'Proveedores', icon: Building2, roles: ADMIN },
       { href: '/gastos', label: 'Gastos', icon: Wallet, roles: ADMIN },
+      { href: '/gastos/resumen', label: 'Resumen de gastos', icon: BarChart3, roles: ADMIN },
     ],
   },
   {
