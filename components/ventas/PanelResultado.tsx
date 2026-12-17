@@ -14,7 +14,15 @@ async function generarPdf(r: ResumenVenta): Promise<Blob> {
   return pdf(<ComprobantePDF r={r} />).toBlob()
 }
 
-export default function PanelResultado({ r, orgId }: { r: ResumenVenta; orgId: string }) {
+export default function PanelResultado({
+  r,
+  orgId,
+  titulo,
+}: {
+  r: ResumenVenta
+  orgId: string
+  titulo?: string
+}) {
   const [trabajando, setTrabajando] = useState<'ver' | 'bajar' | 'wa' | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [enlace, setEnlace] = useState<string | null>(null)
@@ -106,7 +114,7 @@ export default function PanelResultado({ r, orgId }: { r: ResumenVenta; orgId: s
 
   return (
     <div className="space-y-3 rounded-lg border border-ok/40 bg-ok/10 p-4">
-      <p className="text-sm font-semibold text-ok">Venta registrada por {soles(r.total)}</p>
+      <p className="text-sm font-semibold text-ok">{titulo ?? `Venta registrada por ${soles(r.total)}`}</p>
 
       <div className="rounded-lg border border-borde bg-fondo p-3">
         <div className="flex items-center gap-3">

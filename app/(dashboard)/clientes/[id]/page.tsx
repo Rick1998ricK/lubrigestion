@@ -5,6 +5,9 @@ import { createClient } from '@/lib/supabase/server'
 import PremioFidelidad from '@/components/clientes/PremioFidelidad'
 import { COLOR_ESTADO, ETIQUETA_ESTADO, MEDICIONES } from '@/lib/mediciones'
 import SeguimientoVehiculo from '@/components/clientes/SeguimientoVehiculo'
+import EditarFicha from '@/components/clientes/EditarFicha'
+import EditarCliente from '@/components/clientes/EditarCliente'
+import ConstanciaVenta from '@/components/ventas/ConstanciaVenta'
 
 const card = 'rounded-2xl border border-[#17496B] bg-[#09243B] p-5'
 const h2 = 'font-display text-2xl uppercase tracking-wide text-[#F1F5F9]'
@@ -177,6 +180,8 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
     ? `Hola ${(cliente as any).nombres_apellidos}, te escribimos del lubricentro. Sobre tu ${conRec[0].veh.vehiculo_modelo ?? 'vehículo'} (${conRec[0].veh.placa ?? ''}): ${conRec[0].lista.slice(0, 3).join(' ')} ¿Te agendamos una cita?`
     : `Hola ${(cliente as any).nombres_apellidos}, gracias por tu preferencia. Cuando necesites tu próximo servicio, aquí estamos.`
   const waHref = numero ? `https://wa.me/${numero}?text=${encodeURIComponent(msg)}` : null
+  const { data: orgRow } = await supabase.from('organizaciones').select('id').single()
+  const orgId = (orgRow?.id ?? '') as string
 
   return (
     <div className="space-y-6">
@@ -193,6 +198,15 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
             {(cliente as any).celular || 'Sin celular'}
             {(cliente as any).correo ? ` · ${(cliente as any).correo}` : ''}
           </p>
+          <EditarCliente
+            cliente={{
+              id: Number((cliente as any).id),
+              nombres_apellidos: (cliente as any).nombres_apellidos,
+              celular: (cliente as any).celular ?? null,
+              correo: (cliente as any).correo ?? null,
+            }}
+            vehiculos={vehiculos}
+          />
         </div>
         {waHref && (
           <a
@@ -359,6 +373,7 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
                 </div>
               )
               return (
+                <>
                 <div className="divide-y divide-[#17496B]">
                   {fila('Fecha', m.fecha_mantenimiento)}
                   {fila('Aceite', [m.marca_aceite, m.viscosidad].filter(Boolean).join(' '))}
@@ -376,6 +391,14 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
                   ))}
                   {m.comentarios && fila('Comentarios', m.comentarios)}
                 </div>
+                <EditarFicha m={m} veh={vehiculos.find((x) => x.id === m.vehiculo_id)} />
+                {ventas.find((x) => x.mantenimiento_id === m.id) && (
+                  <ConstanciaVenta
+                    ventaId={ventas.find((x) => x.mantenimiento_id === m.id)!.id}
+                    orgId={orgId}
+                  />
+                )}
+                </>
               )
             })()
           )}
