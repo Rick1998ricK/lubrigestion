@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Download, MessageCircle } from 'lucide-react'
+import { Download, MessageCircle, Pencil } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { DatosPedido } from './PedidoPDF'
 
@@ -224,6 +225,13 @@ export default function ListaCompras({
               >
                 <MessageCircle size={15} /> Enviar al proveedor
               </button>
+              <Link
+                href={`/compras?editar=${c.id}`}
+                scroll
+                className={`${btn} border-[#17496B] text-[#F1F5F9] hover:border-[#FFC107]`}
+              >
+                <Pencil size={15} /> Editar
+              </Link>
               {!c.pagado && (
                 <button
                   onClick={() => marcarPagada(c.id)}

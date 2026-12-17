@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, PackagePlus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -18,6 +19,16 @@ import { parsearVehiculos } from '@/lib/compatibilidad'
 type Prov = { id: number; razon_social: string }
 type Prod = OpcionProducto & { precio_compra: number; precio_venta: number }
 type Linea = { producto_id: number | ''; cantidad: number; precio: number }
+
+export type Edicion = {
+  id: number
+  proveedor_id: number | null
+  condicion: 'contado' | 'credito' | 'contra_entrega'
+  fecha_limite_pago: string | null
+  medio_pago: string | null
+  documento: string | null
+  lineas: Linea[]
+}
 
 const NUEVO_VACIO = {
   nombre: '',
@@ -48,20 +59,28 @@ export default function FormCompra({
   productos,
   marcas,
   tipos,
+  edicion,
 }: {
   proveedores: Prov[]
   productos: Prod[]
   marcas: string[]
   tipos: TipoProducto[]
+  edicion?: Edicion | null
 }) {
   const router = useRouter()
   const [productosLista, setProductosLista] = useState<Prod[]>(productos)
-  const [proveedorId, setProveedorId] = useState<number | ''>('')
-  const [condicion, setCondicion] = useState<'contado' | 'credito' | 'contra_entrega'>('contado')
-  const [fechaLimite, setFechaLimite] = useState('')
-  const [medioPago, setMedioPago] = useState('efectivo')
-  const [documento, setDocumento] = useState('')
-  const [lineas, setLineas] = useState<Linea[]>([{ producto_id: '', cantidad: 1, precio: 0 }])
+  const [proveedorId, setProveedorId] = useState<number | ''>(edicion?.proveedor_id ?? '')
+  const [condicion, setCondicion] = useState<'contado' | 'credito' | 'contra_entrega'>(
+    edicion?.condicion ?? 'contado',
+  )
+  const [fechaLimite, setFechaLimite] = useState(edicion?.fecha_limite_pago ?? '')
+  const [medioPago, setMedioPago] = useState(edicion?.medio_pago ?? 'efectivo')
+  const [documento, setDocumento] = useState(edicion?.documento ?? '')
+  const [lineas, setLineas] = useState<Linea[]>(
+    edicion && edicion.lineas.length > 0
+      ? edicion.lineas
+      : [{ producto_id: '', cantidad: 1, precio: 0 }],
+  )
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [ok, setOk] = useState('')
@@ -170,9 +189,17 @@ export default function FormCompra({
     if (condicion === 'credito' && !fechaLimite)
       return setError('Indica la fecha límite de pago del crédito.')
 
+    if (
+      edicion &&
+      !window.confirm(
+        `Vas a corregir la compra #${edicion.id}. El stock se recalcula con las líneas nuevas. ¿Continuar?`,
+      )
+    )
+      return
+
     setCargando(true)
     const supabase = createClient()
-    const { data, error } = await supabase.rpc('registrar_compra', {
+    const params = {
       p_proveedor_id: proveedorId === '' ? null : proveedorId,
       p_condicion: condicion,
       p_fecha_limite: condicion === 'credito' ? fechaLimite : null,
@@ -183,9 +210,18 @@ export default function FormCompra({
         cantidad: l.cantidad,
         precio_compra: l.precio,
       })),
-    })
+    }
+    const { data, error } = edicion
+      ? await supabase.rpc('editar_compra', { p_compra_id: edicion.id, ...params })
+      : await supabase.rpc('registrar_compra', params)
     setCargando(false)
     if (error) return setError(error.message)
+
+    if (edicion) {
+      router.push('/compras')
+      router.refresh()
+      return
+    }
 
     setOk(`Compra registrada. Total S/ ${Number((data as any).total).toFixed(2)}`)
     setLineas([{ producto_id: '', cantidad: 1, precio: 0 }])
@@ -200,8 +236,14 @@ export default function FormCompra({
       className="space-y-5 rounded-2xl border border-[#17496B] bg-[#09243B] p-5"
     >
       <h2 className="font-display text-2xl uppercase tracking-wide text-[#FFC107]">
-        Registrar compra
+        {edicion ? `Editar compra #${edicion.id}` : 'Registrar compra'}
       </h2>
+      {edicion && (
+        <p className="rounded-lg border border-[#FFC107]/40 bg-[#061626] p-3 text-sm text-[#9FB3C8]">
+          Estás corrigiendo una compra ya registrada. Al guardar, el stock se ajusta solo con las
+          líneas que dejes aquí. Si ya vendiste unidades que quieres quitar, el sistema lo bloqueará.
+        </p>
+      )}
 
       <div className="grid gap-4 md:grid-cols-4">
         <div className="md:col-span-2">
@@ -417,12 +459,22 @@ export default function FormCompra({
         <p className="text-[#F1F5F9]">
           Total: <span className="font-display text-3xl text-[#FFC107]">S/ {total.toFixed(2)}</span>
         </p>
-        <button
-          disabled={cargando}
-          className="rounded-lg bg-[#FFC107] px-6 py-3 font-bold text-[#061626] disabled:opacity-50"
-        >
-          {cargando ? 'Guardando…' : 'Guardar compra'}
-        </button>
+        <div className="flex items-center gap-3">
+          {edicion && (
+            <Link
+              href="/compras"
+              className="rounded-lg border border-[#17496B] px-5 py-3 font-semibold text-[#9FB3C8] hover:bg-[#061626]"
+            >
+              Cancelar
+            </Link>
+          )}
+          <button
+            disabled={cargando}
+            className="rounded-lg bg-[#FFC107] px-6 py-3 font-bold text-[#061626] disabled:opacity-50"
+          >
+            {cargando ? 'Guardando…' : edicion ? 'Guardar cambios' : 'Guardar compra'}
+          </button>
+        </div>
       </div>
 
       {error && <p className="text-sm text-[#FF6B5E]">{error}</p>}

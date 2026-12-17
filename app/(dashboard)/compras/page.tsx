@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import FormCompra from '@/components/compras/FormCompra'
+import FormCompra, { type Edicion } from '@/components/compras/FormCompra'
 import ListaCompras from '@/components/compras/ListaCompras'
 import { cargarTipos } from '@/lib/tipos'
 import { textoAtributos } from '@/lib/campos-producto'
@@ -12,11 +12,12 @@ const POR_PAGINA = 10
 export default async function ComprasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string }>
+  searchParams: Promise<{ p?: string; editar?: string }>
 }) {
   const sp = await searchParams
   const pagina = Math.max(1, Math.floor(Number(sp.p)) || 1)
   const desde = (pagina - 1) * POR_PAGINA
+  const editarId = Math.floor(Number(sp.editar)) || 0
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -35,7 +36,7 @@ export default async function ComprasPage({
     supabase
       .from('compras')
       .select(
-        'id, nombre, viscosidad_codigo, codigo, codigo_tienda, ean, presentacion, aplicacion, atributos, precio_compra, precio_venta, marcas(nombre)',
+        'id, fecha_pedido, condicion, fecha_limite_pago, pagado, total, documento, proveedores(razon_social)',
         { count: 'exact' },
       )
       .order('fecha_pedido', { ascending: false })
@@ -46,6 +47,32 @@ export default async function ComprasPage({
   ])
 
   const tipos = await cargarTipos(supabase)
+
+  let edicion: Edicion | null = null
+  if (editarId) {
+    const { data: e } = await supabase
+      .from('compras')
+      .select(
+        'id, proveedor_id, condicion, fecha_limite_pago, medio_pago, documento, detalle_compra(producto_id, cantidad, precio_compra)',
+      )
+      .eq('id', editarId)
+      .maybeSingle()
+    if (e) {
+      edicion = {
+        id: e.id as number,
+        proveedor_id: (e.proveedor_id ?? null) as number | null,
+        condicion: e.condicion as Edicion['condicion'],
+        fecha_limite_pago: (e.fecha_limite_pago ?? null) as string | null,
+        medio_pago: (e.medio_pago ?? null) as string | null,
+        documento: (e.documento ?? null) as string | null,
+        lineas: ((e as any).detalle_compra ?? []).map((d: any) => ({
+          producto_id: d.producto_id as number,
+          cantidad: Number(d.cantidad),
+          precio: Number(d.precio_compra),
+        })),
+      }
+    }
+  }
 
   if (comp.error && pagina > 1) redirect('/compras')
   const totalCompras = comp.count ?? 0
@@ -96,6 +123,8 @@ export default async function ComprasPage({
         </Link>
       </div>
       <FormCompra
+        key={edicion ? `e${edicion.id}` : 'nuevo'}
+        edicion={edicion}
         proveedores={prov.data ?? []}
         productos={productos}
         marcas={(marcasRes.data ?? []).map((m: any) => m.nombre as string)}
