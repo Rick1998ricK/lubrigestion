@@ -10,6 +10,16 @@ const h2 = 'font-display text-2xl uppercase tracking-wide text-[#F1F5F9]'
 function soles(n: number) {
   return 'S/ ' + n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
+async function traer(build: (a: number, b: number) => PromiseLike<{ data: any[] | null; error: any }>) {
+  const out: any[] = []
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await build(i, i + 999)
+    if (error) throw new Error(error.message)
+    out.push(...(data ?? []))
+    if (!data || data.length < 1000) break
+  }
+  return out
+}
 
 function waLink(celular: string | null, texto: string) {
   const d = (celular ?? '').replace(/\D/g, '')
@@ -43,7 +53,7 @@ export default async function InicioPage() {
     esAdmin
       ? supabase
           .from('compras')
-          .select('id, total, fecha_limite_pago, proveedores(razon_social)')
+          .select('id, total, documento, fecha_limite_pago, proveedores(razon_social), detalle_compra(cantidad, productos(nombre, viscosidad_codigo, marcas(nombre)))')
           .eq('condicion', 'credito')
           .eq('pagado', false)
           .lte('fecha_limite_pago', limiteCredito)
@@ -71,6 +81,28 @@ export default async function InicioPage() {
   const bajos = ((stock.data ?? []) as any[]).filter((p) => p.stock < minimoDe(p.stock_minimo))
   const agotados = bajos.filter((p: any) => p.stock === 0).length
   const lista = (creditos.data ?? []) as any[]
+
+  let ventaMes = 0
+  let margenMes = 0
+  let margenHoy = 0
+  if (esAdmin) {
+    const lineas = await traer((a, b) =>
+      supabase
+        .from('detalle_venta')
+        .select('cantidad, precio_venta, costo_unitario, es_bonificacion, tipo_item, ventas!inner(fecha_venta, anulada)')
+        .eq('ventas.anulada', false)
+        .gte('ventas.fecha_venta', inicioMes)
+        .order('id')
+        .range(a, b),
+    )
+    for (const l of lineas) {
+      const sub = l.es_bonificacion ? 0 : Number(l.precio_venta) * Number(l.cantidad)
+      const costo = l.tipo_item === 'producto' ? Number(l.costo_unitario ?? 0) * Number(l.cantidad) : 0
+      ventaMes += sub
+      margenMes += sub - costo
+      if (l.ventas.fecha_venta >= inicioHoy) margenHoy += sub - costo
+    }
+  }
 
   const { data: filasCredito } = await supabase
     .from('creditos_pendientes')
@@ -109,7 +141,7 @@ export default async function InicioPage() {
       </div>
 
       {/* Indicadores */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <div className={card}>
           <p className="text-xs uppercase tracking-wider text-[#9FB3C8]">Ventas de hoy</p>
           <p className="mt-1 font-display text-3xl text-[#FFC107]">{soles(totalHoy)}</p>
@@ -120,6 +152,18 @@ export default async function InicioPage() {
           <p className="mt-1 font-display text-3xl text-[#FFC107]">{soles(totalMes)}</p>
           <p className="text-xs text-[#9FB3C8]">{ventasMes.length} servicio(s)</p>
         </div>
+
+        {esAdmin && (
+          <div className={card}>
+            <p className="text-xs uppercase tracking-wider text-[#9FB3C8]">Margen obtenido (mes)</p>
+            <p className={`mt-1 font-display text-3xl ${margenMes >= 0 ? 'text-[#3DDC97]' : 'text-[#FF6B5E]'}`}>
+              {soles(margenMes)}
+            </p>
+            <p className="text-xs text-[#9FB3C8]">
+              {ventaMes > 0 ? `${Math.round((margenMes / ventaMes) * 100)}% de lo vendido` : 'Sin ventas'} · hoy {soles(margenHoy)}
+            </p>
+          </div>
+        )}
 
         <Link href="/creditos" className={card}>
           <p className="text-xs uppercase tracking-wider text-[#9FB3C8]">Clientes con crédito</p>
@@ -190,6 +234,16 @@ export default async function InicioPage() {
                       <span className="min-w-0">
                         <span className="block truncate text-[#F1F5F9]">
                           {c.proveedores?.razon_social ?? 'Sin proveedor'}
+                        </span>
+                        <span className="block truncate text-xs text-[#9FB3C8]">
+                          Factura {c.documento || 'sin número'} · compra N.º {c.id}
+                        </span>
+                        <span className="block text-xs text-[#9FB3C8]">
+                          {((c.detalle_compra ?? []) as any[])
+                            .slice(0, 3)
+                            .map((d) => `${d.cantidad} × ${[d.productos?.marcas?.nombre, d.productos?.nombre, d.productos?.viscosidad_codigo].filter(Boolean).join(' ')}`)
+                            .join(' · ')}
+                          {(c.detalle_compra ?? []).length > 3 ? ` · y ${(c.detalle_compra ?? []).length - 3} más` : ''}
                         </span>
                         <span className={vencido ? 'text-[#FF6B5E]' : 'text-[#FFC107]'}>
                           {vencido ? 'Vencido' : 'Vence'} {c.fecha_limite_pago}
