@@ -18,6 +18,8 @@ type Resumen = {
   ventas_credito?: number
   cobros_efectivo?: number
   cobros_otros?: Record<string, number>
+  pagos_proveedor_efectivo?: number
+  pagos_proveedor_otros?: Record<string, number>
   esperado: number
 }
 type Hist = {
@@ -67,6 +69,7 @@ export default function CajaPanel({ resumen: r, historial }: { resumen: Resumen;
   const dif = contadoNum == null ? null : contadoNum - r.esperado
   const otros = Object.entries(r.ventas_otros ?? {})
   const cobrosOtros = Object.entries(r.cobros_otros ?? {})
+  const pagosProvOtros = Object.entries(r.pagos_proveedor_otros ?? {})
 
   async function abrir(e: React.FormEvent) {
     e.preventDefault()
@@ -127,8 +130,11 @@ export default function CajaPanel({ resumen: r, historial }: { resumen: Resumen;
             <Linea t="Cobros de créditos en efectivo" v={r.cobros_efectivo ?? 0} signo="+" />
             <Linea t="Gastos pagados en efectivo" v={r.gastos_efectivo} signo="−" />
             <Linea t="Compras pagadas en efectivo" v={r.compras_efectivo} signo="−" />
+            {(r.pagos_proveedor_efectivo ?? 0) > 0 && (
+              <Linea t="Pagos a proveedores en efectivo (abonos de crédito)" v={r.pagos_proveedor_efectivo ?? 0} signo="−" />
+            )}
             <Linea t="Efectivo esperado en caja" v={r.esperado} fuerte />
-            {(otros.length > 0 || cobrosOtros.length > 0 || (r.ventas_credito ?? 0) > 0) && (
+            {(otros.length > 0 || cobrosOtros.length > 0 || pagosProvOtros.length > 0 || (r.ventas_credito ?? 0) > 0) && (
               <div className="mt-4 space-y-1 rounded-lg bg-[#061626] p-3 text-sm">
                 {(otros.length > 0 || cobrosOtros.length > 0) && (
                   <p className="mb-1 text-xs uppercase tracking-wider text-[#9FB3C8]">Cobrado fuera del cajón</p>
@@ -145,6 +151,19 @@ export default function CajaPanel({ resumen: r, historial }: { resumen: Resumen;
                     <span>{soles(Number(v))}</span>
                   </div>
                 ))}
+                {pagosProvOtros.length > 0 && (
+                  <>
+                    <p className="mb-1 mt-2 text-xs uppercase tracking-wider text-[#9FB3C8]">
+                      Pagado a proveedores fuera del cajón
+                    </p>
+                    {pagosProvOtros.map(([k, v]) => (
+                      <div key={`p-${k}`} className="flex justify-between text-[#F1F5F9]">
+                        <span>{OTROS[k] ?? k} (pago a proveedor)</span>
+                        <span>{soles(Number(v))}</span>
+                      </div>
+                    ))}
+                  </>
+                )}
                 {(r.ventas_credito ?? 0) > 0 && (
                   <div className="flex justify-between border-t border-[#17496B] pt-2 text-[#FFC107]">
                     <span>Vendido a crédito hoy (no suma a la caja)</span>

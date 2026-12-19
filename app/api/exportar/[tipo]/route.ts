@@ -211,13 +211,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
     if (tipo === 'compras') {
       const data = await traer((a, b) =>
         supabase.from('compras')
-          .select('id, fecha_pedido, condicion, fecha_limite_pago, pagado, fecha_pago, medio_pago, documento, total, proveedores(razon_social, ruc), detalle_compra(cantidad, precio_compra, productos(nombre, viscosidad_codigo, marcas(nombre)))')
+          .select('id, fecha_pedido, condicion, fecha_limite_pago, pagado, fecha_pago, medio_pago, documento, total, proveedores(razon_social, ruc), pagos_compra(monto), detalle_compra(cantidad, precio_compra, productos(nombre, viscosidad_codigo, marcas(nombre)))')
           .gte('fecha_pedido', desde).lte('fecha_pedido', hasta)
           .order('fecha_pedido').order('id').range(a, b))
       const compras: any[] = []
       const detalle: any[] = []
       data.forEach((c: any) => {
+        const abon = ((c.pagos_compra ?? []) as any[]).reduce((s, p) => s + Number(p.monto), 0)
         compras.push({
+          abonado: abon,
+          falta: c.pagado ? 0 : Math.max(0, Number(c.total) - abon),
           id: c.id, fecha: dFecha(c.fecha_pedido), prov: c.proveedores?.razon_social ?? '', ruc: c.proveedores?.ruc ?? '',
           cond: COND[c.condicion] ?? c.condicion, limite: dFecha(c.fecha_limite_pago), pagado: c.pagado ? 'Sí' : 'No',
           fpago: dFecha(c.fecha_pago), medio: MEDIO[c.medio_pago] ?? '', doc: c.documento ?? '', total: Number(c.total),
@@ -235,6 +238,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
         { header: 'Pagada', key: 'pagado', width: 9 }, { header: 'Fecha de pago', key: 'fpago', width: 13, tipo: 'fecha' },
         { header: 'Medio de pago', key: 'medio', width: 14 }, { header: 'Documento', key: 'doc', width: 16 },
         { header: 'Total', key: 'total', width: 12, tipo: 'dinero' },
+        { header: 'Abonado', key: 'abonado', width: 12, tipo: 'dinero' },
+        { header: 'Falta pagar', key: 'falta', width: 12, tipo: 'dinero' },
       ], compras)
       hoja(wb, 'Detalle', [
         { header: 'N° compra', key: 'id', width: 10, tipo: 'entero' }, { header: 'Fecha', key: 'fecha', width: 12, tipo: 'fecha' },
@@ -270,7 +275,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
 
     // ------------------------------------------------ RESUMEN
     if (tipo === 'resumen') {
-      const [vs, det, gs, cs, pc] = await Promise.all([
+      const [vs, det, gs, cs, pc, pp] = await Promise.all([
         traer((a, b) => supabase.from('ventas').select('id, total, medio_pago').eq('anulada', false)
           .gte('fecha_venta', ini).lt('fecha_venta', fin).order('id').range(a, b)),
         traer((a, b) => supabase.from('detalle_venta')
@@ -278,10 +283,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
           .eq('ventas.anulada', false).gte('ventas.fecha_venta', ini).lt('ventas.fecha_venta', fin)
           .order('id').range(a, b)),
         traer((a, b) => supabase.from('gastos').select('id, monto').eq('anulado', false).gte('fecha', desde).lte('fecha', hasta).order('id').range(a, b)),
-        traer((a, b) => supabase.from('compras').select('id, total').gte('fecha_pedido', desde).lte('fecha_pedido', hasta).order('id').range(a, b)),
+        traer((a, b) => supabase.from('compras').select('id, total, condicion').gte('fecha_pedido', desde).lte('fecha_pedido', hasta).order('id').range(a, b)),
         traer((a, b) => supabase.from('pagos_credito')
           .select('id, monto, medio_pago, ventas!inner(anulada)')
           .eq('ventas.anulada', false).gte('fecha_pago', ini).lt('fecha_pago', fin).order('id').range(a, b)),
+        traer((a, b) => supabase.from('pagos_compra')
+          .select('id, monto, compras!inner(condicion)')
+          .eq('compras.condicion', 'credito').gte('fecha', desde).lte('fecha', hasta).order('id').range(a, b)),
       ])
       const suma = (arr: any[], k: string) => arr.reduce((s, x) => s + Number(x[k]), 0)
       const ventas = suma(vs, 'total')
@@ -292,6 +300,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
         .filter((v: any) => v.medio_pago === 'credito')
         .reduce((s: number, v: any) => s + Number(v.total), 0)
       const cobros = suma(pc, 'monto')
+      const comprasContado = cs
+        .filter((c: any) => c.condicion !== 'credito')
+        .reduce((s: number, c: any) => s + Number(c.total), 0)
+      const pagosProv = suma(pp, 'monto')
       const neta = ventas - costo - gastos
 
       const porMedio: Record<string, number> = {}
@@ -304,7 +316,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
         { c: '', v: null }, { c: 'Compras del período (informativo)', v: compras },
         { c: 'Ventas a crédito del período (aún no son caja)', v: aCredito },
         { c: 'Cobros de créditos del período (sí son caja)', v: cobros },
-        { c: 'Flujo de caja (ventas cobradas + cobros − compras − gastos)', v: ventas - aCredito + cobros - compras - gastos },
+        { c: 'Pagos a proveedores de compras a crédito (abonos, sí son caja)', v: pagosProv },
+        { c: 'Flujo de caja (ventas cobradas + cobros − compras al contado − pagos a proveedores − gastos)', v: ventas - aCredito + cobros - comprasContado - pagosProv - gastos },
         { c: '', v: null }, { c: 'Ventas por medio de pago', v: null },
         ...Object.entries(porMedio).map(([k, v]) => ({ c: `   ${MEDIO[k] ?? k}`, v })),
       ]

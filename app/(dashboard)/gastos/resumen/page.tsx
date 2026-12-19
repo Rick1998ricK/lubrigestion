@@ -95,7 +95,7 @@ export default async function ResumenGastosPage({
           .order('fecha', { ascending: false }).order('id', { ascending: false }).range(a, b)),
       traer((a, b) =>
         supabase.from('compras')
-          .select('id, total, pagado, proveedores(razon_social)')
+          .select('id, total, pagado, proveedores(razon_social), pagos_compra(monto)')
           .gte('fecha_pedido', per.desde).lte('fecha_pedido', per.hasta)
           .order('id').range(a, b)),
       traer((a, b) =>
@@ -109,7 +109,14 @@ export default async function ResumenGastosPage({
 
   const totalGastos = gastos.reduce((s, g) => s + Number(g.monto), 0)
   const totalCompras = compras.reduce((s, c) => s + Number(c.total), 0)
-  const porPagar = compras.filter((c) => !c.pagado).reduce((s, c) => s + Number(c.total), 0)
+  const faltaDe = (c: any) =>
+    c.pagado
+      ? 0
+      : Math.max(
+          0,
+          Number(c.total) - ((c.pagos_compra ?? []) as any[]).reduce((s, p) => s + Number(p.monto), 0),
+        )
+  const porPagar = compras.reduce((s, c) => s + faltaDe(c), 0)
 
   const porTipo = new Map<string, { n: number; monto: number }>()
   for (const g of gastos) {
@@ -127,7 +134,7 @@ export default async function ResumenGastosPage({
     const x = porProv.get(k) ?? { n: 0, total: 0, porPagar: 0 }
     x.n += 1
     x.total += Number(c.total)
-    if (!c.pagado) x.porPagar += Number(c.total)
+    x.porPagar += faltaDe(c)
     porProv.set(k, x)
   }
   const proveedores = [...porProv.entries()].sort((a, b) => b[1].total - a[1].total)

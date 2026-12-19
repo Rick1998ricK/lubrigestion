@@ -27,6 +27,8 @@ export default function ListaCreditos({ deudas, hoy }: { deudas: Deuda[]; hoy: s
       .map((g) => ({
         ...g,
         saldo: g.deudas.reduce((s, d) => s + d.saldo, 0),
+        pagado: g.deudas.reduce((s, d) => s + d.pagado, 0),
+        total: g.deudas.reduce((s, d) => s + d.total, 0),
         vencida: g.deudas.some((d) => d.fecha_prometida && d.fecha_prometida < hoy),
         dias: Math.max(...g.deudas.map((d) => diasDesde(d.fecha_venta))),
       }))
@@ -100,7 +102,14 @@ export default function ListaCreditos({ deudas, hoy }: { deudas: Deuda[]; hoy: s
                       )}
                     </div>
                   </div>
-                  <p className="font-display text-3xl font-bold tabular-nums">{soles(g.saldo)}</p>
+                  <div className="text-right">
+                    <p className="font-display text-3xl font-bold tabular-nums">{soles(g.saldo)}</p>
+                    {g.pagado > 0 && (
+                      <p className="text-xs text-suave">
+                        falta · abonó {soles(g.pagado)} de {soles(g.total)}
+                      </p>
+                    )}
+                  </div>
                 </div>
                 <ul className="mt-3 divide-y divide-borde/60">
                   {g.deudas.map((d) => (

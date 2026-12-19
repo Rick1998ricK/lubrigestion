@@ -53,7 +53,7 @@ export default async function InicioPage() {
     esAdmin
       ? supabase
           .from('compras')
-          .select('id, total, documento, fecha_limite_pago, proveedores(razon_social), detalle_compra(cantidad, productos(nombre, viscosidad_codigo, marcas(nombre)))')
+          .select('id, total, documento, fecha_limite_pago, proveedores(razon_social), pagos_compra(monto), detalle_compra(cantidad, productos(nombre, viscosidad_codigo, marcas(nombre)))')
           .eq('condicion', 'credito')
           .eq('pagado', false)
           .lte('fecha_limite_pago', limiteCredito)
@@ -81,6 +81,10 @@ export default async function InicioPage() {
   const bajos = ((stock.data ?? []) as any[]).filter((p) => p.stock < minimoDe(p.stock_minimo))
   const agotados = bajos.filter((p: any) => p.stock === 0).length
   const lista = (creditos.data ?? []) as any[]
+  const abonadoDe = (c: any) =>
+    ((c.pagos_compra ?? []) as any[]).reduce((s, p) => s + Number(p.monto), 0)
+  const faltaDe = (c: any) => Math.max(0, Number(c.total) - abonadoDe(c))
+  const porPagarProv = lista.reduce((s, c) => s + faltaDe(c), 0)
 
   let ventaMes = 0
   let margenMes = 0
@@ -188,7 +192,9 @@ export default async function InicioPage() {
             <p className={`mt-1 font-display text-3xl ${lista.length ? 'text-[#FFC107]' : 'text-[#3DDC97]'}`}>
               {lista.length}
             </p>
-            <p className="text-xs text-[#9FB3C8]">vencidos o en 3 días</p>
+            <p className="text-xs text-[#9FB3C8]">
+              {lista.length ? `faltan ${soles(porPagarProv)} · ` : ''}vencidos o en 3 días
+            </p>
           </Link>
         )}
       </div>
@@ -249,7 +255,14 @@ export default async function InicioPage() {
                           {vencido ? 'Vencido' : 'Vence'} {c.fecha_limite_pago}
                         </span>
                       </span>
-                      <span className="shrink-0 font-semibold text-[#F1F5F9]">{soles(Number(c.total))}</span>
+                      <span className="shrink-0 text-right">
+                        <span className="block font-semibold text-[#F1F5F9]">{soles(faltaDe(c))}</span>
+                        {abonadoDe(c) > 0 && (
+                          <span className="block text-xs text-[#3DDC97]">
+                            abonó {soles(abonadoDe(c))} de {soles(Number(c.total))}
+                          </span>
+                        )}
+                      </span>
                     </li>
                   )
                 })}
