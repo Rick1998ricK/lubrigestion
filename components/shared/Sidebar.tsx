@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Home, Package, Receipt, Truck, LayoutGrid, BarChart3, Wallet, LogOut, Menu, X,
   Users, Building2, History, Banknote, UserCog, FileSpreadsheet, BookOpen, Wrench,
-  ChevronDown, CreditCard, FileText, type LucideIcon,
+  ChevronDown, CreditCard, FileText, Hammer, PiggyBank, type LucideIcon,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
@@ -25,6 +25,7 @@ const menu: (Item | Grupo)[] = [
       { href: '/ventas/historial', label: 'Historial de ventas', icon: History, roles: AMBOS },
       { href: '/cotizaciones', label: 'Cotizaciones', icon: FileText, roles: AMBOS },
       { href: '/caja', label: 'Caja diaria', icon: Banknote, roles: AMBOS },
+      { href: '/ingresos', label: 'Ingresos extra', icon: PiggyBank, roles: AMBOS },
       { href: '/creditos', label: 'Créditos por cobrar', icon: CreditCard, roles: AMBOS },
       { href: '/servicios', label: 'Servicios', icon: Wrench, roles: ADMIN },
     ],
@@ -35,6 +36,7 @@ const menu: (Item | Grupo)[] = [
     items: [
       { href: '/inventario', label: 'Inventario', icon: Package, roles: AMBOS },
       { href: '/catalogo', label: 'Catálogo', icon: LayoutGrid, roles: AMBOS },
+      { href: '/herramientas', label: 'Herramientas y materiales', icon: Hammer, roles: AMBOS },
       { href: '/kardex', label: 'Kardex', icon: BookOpen, roles: ADMIN },
     ],
   },

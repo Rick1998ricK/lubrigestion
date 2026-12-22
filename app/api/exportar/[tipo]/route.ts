@@ -68,9 +68,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
     if (!user) return err('No autenticado', 401)
     const { data: perfil } = await supabase.from('usuarios').select('rol').eq('id', user.id).single()
     const admin = perfil?.rol === 'admin'
-    if (['compras', 'gastos', 'resumen'].includes(tipo) && !admin)
+    if (['compras', 'gastos', 'resumen', 'ingresos'].includes(tipo) && !admin)
       return err('Solo el administrador puede exportar esto', 403)
-    if (!['inventario', 'ventas', 'clientes', 'compras', 'gastos', 'resumen'].includes(tipo))
+    if (!['inventario', 'ventas', 'clientes', 'compras', 'gastos', 'resumen', 'ingresos'].includes(tipo))
       return err('Tipo de exportación no válido', 404)
 
     const q = new URL(req.url).searchParams
@@ -273,9 +273,35 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
       archivo = `gastos_${desde}_a_${hasta}.xlsx`
     }
 
+    // ------------------------------------------------ INGRESOS EXTRA
+    if (tipo === 'ingresos') {
+      const TIPO_ING: Record<string, string> = {
+        venta_ocasional: 'Venta fuera del sistema', aporte: 'Aporte / préstamo del dueño',
+        devolucion: 'Devolución de proveedor', reembolso: 'Reembolso / cobro de terceros', otro: 'Otro',
+      }
+      const data = await traer((a, b) =>
+        supabase.from('ingresos_extra')
+          .select('fecha, tipo, monto, medio_pago, referencia, motivo, anulado, motivo_anulacion, usuarios(nombre)')
+          .gte('fecha', desde).lte('fecha', hasta).order('fecha').order('id').range(a, b))
+      hoja(wb, 'Ingresos extra', [
+        { header: 'Fecha', key: 'fecha', width: 12, tipo: 'fecha' }, { header: 'Tipo', key: 'tipo', width: 28 },
+        { header: 'De quién / dónde', key: 'ref', width: 28 }, { header: 'Medio de pago', key: 'medio', width: 14 },
+        { header: 'Monto', key: 'monto', width: 12, tipo: 'dinero' },
+        { header: 'Monto válido', key: 'valido', width: 13, tipo: 'dinero' },
+        { header: 'Estado', key: 'estado', width: 11 }, { header: 'Registró', key: 'usuario', width: 18 },
+        { header: 'Motivo', key: 'motivo', width: 44 }, { header: 'Motivo de anulación', key: 'manul', width: 28 },
+      ], data.map((i: any) => ({
+        fecha: dFecha(i.fecha), tipo: TIPO_ING[i.tipo] ?? i.tipo, ref: i.referencia ?? '',
+        medio: MEDIO[i.medio_pago] ?? i.medio_pago, monto: Number(i.monto),
+        valido: i.anulado ? 0 : Number(i.monto), estado: i.anulado ? 'ANULADO' : 'Válido',
+        usuario: i.usuarios?.nombre ?? '', motivo: i.motivo ?? '', manul: i.motivo_anulacion ?? '',
+      })))
+      archivo = `ingresos_extra_${desde}_a_${hasta}.xlsx`
+    }
+
     // ------------------------------------------------ RESUMEN
     if (tipo === 'resumen') {
-      const [vs, det, gs, cs, pc, pp] = await Promise.all([
+      const [vs, det, gs, cs, pc, pp, ie] = await Promise.all([
         traer((a, b) => supabase.from('ventas').select('id, total, medio_pago').eq('anulada', false)
           .gte('fecha_venta', ini).lt('fecha_venta', fin).order('id').range(a, b)),
         traer((a, b) => supabase.from('detalle_venta')
@@ -290,6 +316,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
         traer((a, b) => supabase.from('pagos_compra')
           .select('id, monto, compras!inner(condicion)')
           .eq('compras.condicion', 'credito').gte('fecha', desde).lte('fecha', hasta).order('id').range(a, b)),
+        traer((a, b) => supabase.from('ingresos_extra')
+          .select('id, monto').eq('anulado', false).gte('fecha', desde).lte('fecha', hasta).order('id').range(a, b)),
       ])
       const suma = (arr: any[], k: string) => arr.reduce((s, x) => s + Number(x[k]), 0)
       const ventas = suma(vs, 'total')
@@ -304,6 +332,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
         .filter((c: any) => c.condicion !== 'credito')
         .reduce((s: number, c: any) => s + Number(c.total), 0)
       const pagosProv = suma(pp, 'monto')
+      const ingresosExtra = suma(ie, 'monto')
       const neta = ventas - costo - gastos
 
       const porMedio: Record<string, number> = {}
@@ -317,7 +346,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
         { c: 'Ventas a crédito del período (aún no son caja)', v: aCredito },
         { c: 'Cobros de créditos del período (sí son caja)', v: cobros },
         { c: 'Pagos a proveedores de compras a crédito (abonos, sí son caja)', v: pagosProv },
-        { c: 'Flujo de caja (ventas cobradas + cobros − compras al contado − pagos a proveedores − gastos)', v: ventas - aCredito + cobros - comprasContado - pagosProv - gastos },
+        { c: 'Ingresos extraordinarios (no son ventas)', v: ingresosExtra },
+        { c: 'Flujo de caja (ventas cobradas + cobros + ingresos extra − compras al contado − pagos a proveedores − gastos)', v: ventas - aCredito + cobros + ingresosExtra - comprasContado - pagosProv - gastos },
         { c: '', v: null }, { c: 'Ventas por medio de pago', v: null },
         ...Object.entries(porMedio).map(([k, v]) => ({ c: `   ${MEDIO[k] ?? k}`, v })),
       ]

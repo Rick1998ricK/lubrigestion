@@ -20,6 +20,8 @@ type Resumen = {
   cobros_otros?: Record<string, number>
   pagos_proveedor_efectivo?: number
   pagos_proveedor_otros?: Record<string, number>
+  ingresos_extra_efectivo?: number
+  ingresos_extra_otros?: Record<string, number>
   esperado: number
 }
 type Hist = {
@@ -70,6 +72,7 @@ export default function CajaPanel({ resumen: r, historial }: { resumen: Resumen;
   const otros = Object.entries(r.ventas_otros ?? {})
   const cobrosOtros = Object.entries(r.cobros_otros ?? {})
   const pagosProvOtros = Object.entries(r.pagos_proveedor_otros ?? {})
+  const ingresosOtros = Object.entries(r.ingresos_extra_otros ?? {})
 
   async function abrir(e: React.FormEvent) {
     e.preventDefault()
@@ -128,13 +131,16 @@ export default function CajaPanel({ resumen: r, historial }: { resumen: Resumen;
             <Linea t="Efectivo inicial" v={r.inicial} />
             <Linea t="Ventas en efectivo" v={r.ventas_efectivo} signo="+" />
             <Linea t="Cobros de créditos en efectivo" v={r.cobros_efectivo ?? 0} signo="+" />
+            {(r.ingresos_extra_efectivo ?? 0) > 0 && (
+              <Linea t="Ingresos extraordinarios en efectivo" v={r.ingresos_extra_efectivo ?? 0} signo="+" />
+            )}
             <Linea t="Gastos pagados en efectivo" v={r.gastos_efectivo} signo="−" />
             <Linea t="Compras pagadas en efectivo" v={r.compras_efectivo} signo="−" />
             {(r.pagos_proveedor_efectivo ?? 0) > 0 && (
               <Linea t="Pagos a proveedores en efectivo (abonos de crédito)" v={r.pagos_proveedor_efectivo ?? 0} signo="−" />
             )}
             <Linea t="Efectivo esperado en caja" v={r.esperado} fuerte />
-            {(otros.length > 0 || cobrosOtros.length > 0 || pagosProvOtros.length > 0 || (r.ventas_credito ?? 0) > 0) && (
+            {(otros.length > 0 || cobrosOtros.length > 0 || pagosProvOtros.length > 0 || ingresosOtros.length > 0 || (r.ventas_credito ?? 0) > 0) && (
               <div className="mt-4 space-y-1 rounded-lg bg-[#061626] p-3 text-sm">
                 {(otros.length > 0 || cobrosOtros.length > 0) && (
                   <p className="mb-1 text-xs uppercase tracking-wider text-[#9FB3C8]">Cobrado fuera del cajón</p>
@@ -151,6 +157,19 @@ export default function CajaPanel({ resumen: r, historial }: { resumen: Resumen;
                     <span>{soles(Number(v))}</span>
                   </div>
                 ))}
+                {ingresosOtros.length > 0 && (
+                  <>
+                    <p className="mb-1 mt-2 text-xs uppercase tracking-wider text-[#9FB3C8]">
+                      Ingresos extraordinarios fuera del cajón
+                    </p>
+                    {ingresosOtros.map(([k, v]) => (
+                      <div key={`i-${k}`} className="flex justify-between text-[#F1F5F9]">
+                        <span>{OTROS[k] ?? k} (ingreso extra)</span>
+                        <span>{soles(Number(v))}</span>
+                      </div>
+                    ))}
+                  </>
+                )}
                 {pagosProvOtros.length > 0 && (
                   <>
                     <p className="mb-1 mt-2 text-xs uppercase tracking-wider text-[#9FB3C8]">
