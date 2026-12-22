@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Home, Package, Receipt, Truck, LayoutGrid, BarChart3, Wallet, LogOut, Menu, X,
   Users, Building2, History, Banknote, UserCog, FileSpreadsheet, BookOpen, Wrench,
-  ChevronDown, CreditCard, type LucideIcon,
+  ChevronDown, CreditCard, FileText, type LucideIcon,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
@@ -23,6 +23,7 @@ const menu: (Item | Grupo)[] = [
     items: [
       { href: '/ventas', label: 'Nueva venta', icon: Receipt, roles: AMBOS },
       { href: '/ventas/historial', label: 'Historial de ventas', icon: History, roles: AMBOS },
+      { href: '/cotizaciones', label: 'Cotizaciones', icon: FileText, roles: AMBOS },
       { href: '/caja', label: 'Caja diaria', icon: Banknote, roles: AMBOS },
       { href: '/creditos', label: 'Créditos por cobrar', icon: CreditCard, roles: AMBOS },
       { href: '/servicios', label: 'Servicios', icon: Wrench, roles: ADMIN },
